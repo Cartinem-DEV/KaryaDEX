@@ -27,7 +27,7 @@ import {
   BackHandler,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
@@ -108,6 +108,7 @@ const GAME_CARDS: GameCardDef[] = [
 
 export default function PlaygroundScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const activeGame = usePlaygroundStore((s) => s.activeGame);
   const setActiveGame = usePlaygroundStore((s) => s.setActiveGame);
 
@@ -416,7 +417,7 @@ export default function PlaygroundScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 108 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {/* LockIn Break Active Banner */}

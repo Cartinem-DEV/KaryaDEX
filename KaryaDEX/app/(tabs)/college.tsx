@@ -12,7 +12,7 @@ import React from 'react';
 import {
   View, Text, ScrollView, StyleSheet, Pressable, Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/constants/ThemeContext';
@@ -38,6 +38,7 @@ import { AIAssistantModal } from '@/components/ai/AIAssistantModal';
 
 export default function CollegeScreen() {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const {
     semester, subjects, exams, labs, marks,
@@ -66,7 +67,7 @@ export default function CollegeScreen() {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 108 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {/* ─── Header ─────────────────────────────── */}

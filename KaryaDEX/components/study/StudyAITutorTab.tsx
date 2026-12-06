@@ -8,7 +8,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { typography, radii, spacing } from '@/constants/theme';
@@ -107,6 +108,7 @@ export function StudyAITutorTab({
   initialContextDoc,
 }: StudyAITutorTabProps) {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const [socraticMode, setSocraticMode] = useState<boolean>(true);
   const [session, setSession] = useState<SocraticProblemSession>(DEFAULT_SOCRATIC_SESSION);
   const [questionInput, setQuestionInput] = useState<string>('');
@@ -207,9 +209,18 @@ export function StudyAITutorTab({
   };
 
   return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 24}
+    >
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingBottom: Platform.OS === 'web' ? 24 : Math.max(insets.bottom, 16) + 24 },
+      ]}
+      keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       {/* 1. Socratic Mode Status Pill */}
@@ -399,8 +410,9 @@ export function StudyAITutorTab({
       </View>
 
       {/* Spacing for floating bottom bar */}
-      <View style={{ height: 100 }} />
+      <View style={{ height: 112 }} />
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

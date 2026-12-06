@@ -7,18 +7,22 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import java.util.Locale
 import java.util.Timer
 import java.util.TimerTask
 
 class LockinService : Service() {
     private var timer: Timer? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private val NOTIFICATION_ID = 1001
-    private val CHANNEL_ID = "lockin_timer"
+    private val notificationId = 1001
+    private val channelId = "lockin_timer"
+
+    @Volatile
     private var remainingSeconds = 0
     private var totalDuration = 0
     private var currentSessionId: String? = null
@@ -31,58 +35,97 @@ class LockinService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        acquireWakeLock()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent != null) {
-            remainingSeconds = intent.getIntExtra("remainingSeconds", 0)
-            totalDuration = intent.getIntExtra("totalDuration", 0)
+            remainingSeconds = intent.getIntExtra("remainingSeconds", 0).coerceAtLeast(0)
+            totalDuration = intent.getIntExtra("totalDuration", remainingSeconds).coerceAtLeast(remainingSeconds)
             currentSessionId = intent.getStringExtra("sessionId")
-            startForeground(NOTIFICATION_ID, buildNotification())
-            startCountdown()
+        } else {
+            val saved = LockinStorageHelper.loadActiveSession(applicationContext)
+            remainingSeconds = saved.remainingSeconds
+            totalDuration = saved.totalDuration
+            currentSessionId = saved.sessionId
         }
-        return START_STICKY
+
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(notificationId, notification)
+        }
+
+        if (remainingSeconds > 0 && !currentSessionId.isNullOrBlank()) {
+            acquireWakeLock(remainingSeconds * 1000L + 60_000L)
+            startCountdown()
+        } else {
+            stopSelf()
+        }
+
+        return START_NOT_STICKY
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID,
+                channelId,
                 "Lockin Timer",
                 NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Ongoing focus timer" }
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(channel)
+            ).apply {
+                description = "Ongoing focus timer"
+            }
+            (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.createNotificationChannel(channel)
         }
     }
 
-    private fun acquireWakeLock() {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LockinService::wakeLock")
-        wakeLock?.acquire()
+    private fun acquireWakeLock(timeoutMs: Long) {
+        releaseWakeLock()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KaryaDEX::LockinWakeLock").apply {
+            setReferenceCounted(false)
+            acquire(timeoutMs.coerceAtLeast(60_000L))
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        } catch (_: Exception) {
+            // Already released
+        }
+        wakeLock = null
     }
 
     private fun startCountdown() {
-        timer = Timer()
+        timer?.cancel()
+        timer = Timer("LockinTimer", true)
         timer?.scheduleAtFixedRate(object : TimerTask() {
             override fun run() {
                 if (remainingSeconds > 0) {
                     remainingSeconds--
-                    // Update LockinModule shared state
-                    LockinModule.sessionRemainingSeconds = remainingSeconds
-                    // Update notification
-                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    nm.notify(NOTIFICATION_ID, buildNotification())
-                    // Dispatch tick event
-                    LockinModule.dispatcher?.onSessionTick(remainingSeconds)
+                    LockinModule.updateRemainingSeconds(applicationContext, remainingSeconds)
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.notify(notificationId, buildNotification())
+                    LockinModule.emitEvent(
+                        "onSessionTick",
+                        mapOf("remainingSeconds" to remainingSeconds)
+                    )
                 } else {
-                    // Timer complete
-                    LockinModule.dispatcher?.onSessionComplete(currentSessionId ?: "")
+                    val completedId = currentSessionId ?: ""
+                    LockinModule.completeSessionFromService(applicationContext, completedId)
+                    LockinModule.emitEvent(
+                        "onSessionComplete",
+                        mapOf("sessionId" to completedId)
+                    )
+                    timer?.cancel()
                     stopSelf()
                 }
             }
-        }, 1000, 1000)
+        }, 1000L, 1000L)
     }
 
     private fun buildNotification(): Notification {
@@ -94,36 +137,62 @@ class LockinService : Service() {
         }
 
         val pausePendingIntent = PendingIntent.getBroadcast(
-            this, 0, pauseIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            this,
+            0,
+            pauseIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val abandonPendingIntent = PendingIntent.getBroadcast(
-            this, 1, abandonIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            this,
+            1,
+            abandonIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val openAppIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val contentIntent = if (openAppIntent != null) {
+            PendingIntent.getActivity(
+                this,
+                2,
+                openAppIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        } else null
+
+        val builder = NotificationCompat.Builder(this, channelId)
             .setContentTitle("LOCKIN Focus Session")
-            .setContentText(formatTime(remainingSeconds))
+            .setContentText("${formatTime(remainingSeconds)} remaining")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setOngoing(true)
-            .setProgress(totalDuration, totalDuration - remainingSeconds, false)
+            .setSilent(true)
+            .setProgress(totalDuration.coerceAtLeast(1), (totalDuration - remainingSeconds).coerceAtLeast(0), false)
             .addAction(android.R.drawable.ic_media_pause, "Pause", pausePendingIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Abandon", abandonPendingIntent)
-            .build()
+
+        if (contentIntent != null) {
+            builder.setContentIntent(contentIntent)
+        }
+
+        return builder.build()
     }
 
     private fun formatTime(seconds: Int): String {
         val mins = seconds / 60
         val secs = seconds % 60
-        return String.format("%02d:%02d", mins, secs)
+        return String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         timer?.cancel()
         timer = null
-        wakeLock?.release()
-        wakeLock = null
-        stopForeground(true)
+        releaseWakeLock()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

@@ -6,7 +6,13 @@
     "version": "0.1.0"
   },
   "description": "LOCKIN Phase 2 - Expo Module for lockin functionality",
-  "platforms": ["android", "ios"],
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["LockinModule"]
+  },
+  "android": {
+    "modules": ["com.karyadex.lockin.LockinModule"]
+  },
   "dependencies": {
     "expo": ">=57.0.0"
   }

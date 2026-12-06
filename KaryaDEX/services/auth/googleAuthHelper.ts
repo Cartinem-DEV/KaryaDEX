@@ -236,7 +236,8 @@ export function renderGoogleButton(
     const el = typeof container === 'string' ? document.getElementById(container) : container;
     if (!el) {
       if (retryCount < 5) {
-        setTimeout(() => findAndRender(retryCount + 1), 100);
+        const retryTimer = setTimeout(() => findAndRender(retryCount + 1), 100);
+        (retryTimer as unknown as { unref?: () => void })?.unref?.();
       }
       return false;
     }

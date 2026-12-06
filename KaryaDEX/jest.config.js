@@ -20,6 +20,7 @@ module.exports = {
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
     '^react-native$': '<rootDir>/__mocks__/react-native.ts',
+    '^react-native-safe-area-context$': '<rootDir>/__mocks__/react-native-safe-area-context.tsx',
     '^@sentry/react-native$': '<rootDir>/__mocks__/sentry-react-native.ts',
     '^@react-native-async-storage/async-storage$': '<rootDir>/__mocks__/async-storage.ts',
     '^expo-file-system(/legacy)?$': '<rootDir>/__mocks__/expo-file-system.ts',
@@ -32,6 +33,8 @@ module.exports = {
     '\\.(jpg|jpeg|png|gif|webp|svg)$': '<rootDir>/__mocks__/fileMock.ts',
   },
   testEnvironment: 'node',
+  // Node v24 V8/Isolate worker teardown on Windows after process exit exceeds Jest's 500 ms default
+  workerGracefulExitTimeout: 5000,
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
   transformIgnorePatterns: [
     'node_modules/(?!(jest-)?react-native|@react-native|@expo|expo|expo-router|expo-modules-core|@noble/hashes)',

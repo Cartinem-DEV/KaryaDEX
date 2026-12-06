@@ -45,6 +45,11 @@ describe('Phase 10: Authentication + Cloud Sync', () => {
     useAppStore.setState({ isDemoMode: false, isAuthenticated: false });
   });
 
+  afterEach(() => {
+    SyncService.resetInstance();
+    AuthService.resetInstance();
+  });
+
   // ─── 1. Migration 7 Schema Verification ────────────────────────
   describe('1. Migration 7 Schema', () => {
     it('applies Migration 7 and creates auth and sync tables', async () => {

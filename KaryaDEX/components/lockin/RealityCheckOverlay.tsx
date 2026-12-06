@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Switch, TextInput } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Switch, TextInput, Platform, KeyboardAvoidingView, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand } from '@/constants/theme';
 import { lockinStorage } from '../../services/lockin/lockinStorage';
+import { LockinModule } from '@/modules/expo-module-lockin/src';
 
 interface RealityCheckOverlayProps {
   visible: boolean;
@@ -13,24 +15,54 @@ interface RealityCheckOverlayProps {
 
 export function RealityCheckOverlay({ visible, userId, onClose }: RealityCheckOverlayProps) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [isEnabled, setIsEnabled] = useState(true);
   const [delaySeconds, setDelaySeconds] = useState('10');
   const [promptQuestion, setPromptQuestion] = useState('Why are you opening this app?');
 
+  useEffect(() => {
+    if (!visible) return;
+    lockinStorage.getRealityCheck(userId).then((cfg) => {
+      if (cfg) {
+        setIsEnabled(cfg.isEnabled);
+        setDelaySeconds(String(cfg.delaySeconds || 10));
+        setPromptQuestion(cfg.promptQuestion || 'Why are you opening this app?');
+      }
+    }).catch(() => {});
+  }, [visible, userId]);
+
   const handleSave = async () => {
+    const parsedDelay = parseInt(delaySeconds, 10) || 10;
     await lockinStorage.upsertRealityCheck({
       userId,
-      delaySeconds: parseInt(delaySeconds, 10) || 10,
+      delaySeconds: parsedDelay,
       promptQuestion,
       isEnabled,
     });
+    try {
+      await LockinModule.updateRealityCheck(isEnabled, parsedDelay, promptQuestion);
+    } catch {
+      // Safe fallback when native module unavailable
+    }
     onClose();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.overlay}>
-        <View style={[styles.container, { backgroundColor: colors.surface }]}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <View
+          style={[
+            styles.container,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: Platform.OS === 'web' ? 24 : Math.max(insets.bottom, 20),
+            },
+          ]}
+        >
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Reality Check Pause</Text>
             <TouchableOpacity onPress={onClose}>
@@ -71,8 +103,9 @@ export function RealityCheckOverlay({ visible, userId, onClose }: RealityCheckOv
           <TouchableOpacity style={[styles.saveButton, { backgroundColor: brand.violet }]} onPress={handleSave}>
             <Text style={styles.saveText}>Save Settings</Text>
           </TouchableOpacity>
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

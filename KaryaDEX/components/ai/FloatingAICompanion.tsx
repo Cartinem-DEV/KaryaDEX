@@ -22,7 +22,9 @@ import {
   AccessibilityInfo,
   Pressable,
   Image,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { AIAssistantModal } from './AIAssistantModal';
@@ -40,6 +42,11 @@ export const FloatingAICompanion: React.FC<FloatingAICompanionProps> = ({
   defaultSubjectId,
 }) => {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompactPhone = width < 380;
+  const fabBottom = Platform.OS === 'web' ? 88 : Math.max(insets.bottom, 10) + 78;
+  const sheetBottomPadding = Platform.OS === 'web' ? 24 : Math.max(insets.bottom, 16) + 16;
   const [selectorVisible, setSelectorVisible] = useState(false);
   const [assistantVisible, setAssistantVisible] = useState(false);
   const [selectedPersona, setSelectedPersona] = useState<AIPersonaId>('shanky');
@@ -124,7 +131,8 @@ export const FloatingAICompanion: React.FC<FloatingAICompanionProps> = ({
         style={[
           styles.floatingContainer,
           {
-            bottom: Platform.OS === 'ios' ? 94 : 80,
+            bottom: fabBottom,
+            right: isCompactPhone ? 12 : 18,
           },
         ]}
         pointerEvents="box-none"
@@ -184,6 +192,7 @@ export const FloatingAICompanion: React.FC<FloatingAICompanionProps> = ({
               {
                 transform: [{ translateY: slideAnim }],
                 backgroundColor: isDark ? '#0F172A' : '#1E293B',
+                paddingBottom: sheetBottomPadding,
               },
             ]}
           >

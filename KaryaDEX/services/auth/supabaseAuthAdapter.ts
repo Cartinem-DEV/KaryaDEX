@@ -342,11 +342,25 @@ export class SupabaseAuthAdapter implements IAuthAdapter {
 
           return new Promise<AuthResult>((resolve) => {
             let resolved = false;
+            let checkInterval: ReturnType<typeof setInterval> | null = null;
+            let fallbackTimeout: ReturnType<typeof setTimeout> | null = null;
+
+            const clearPopupTimers = () => {
+              if (checkInterval) {
+                clearInterval(checkInterval);
+                checkInterval = null;
+              }
+              if (fallbackTimeout) {
+                clearTimeout(fallbackTimeout);
+                fallbackTimeout = null;
+              }
+            };
 
             const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
               if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
                 if (!resolved) {
                   resolved = true;
+                  clearPopupTimers();
                   try {
                     popup.close();
                   } catch {}
@@ -357,11 +371,15 @@ export class SupabaseAuthAdapter implements IAuthAdapter {
               }
             });
 
-            const checkInterval = setInterval(async () => {
+            checkInterval = setInterval(async () => {
               if (popup.closed) {
-                clearInterval(checkInterval);
+                if (checkInterval) {
+                  clearInterval(checkInterval);
+                  checkInterval = null;
+                }
                 if (!resolved) {
-                  setTimeout(async () => {
+                  fallbackTimeout = setTimeout(async () => {
+                    fallbackTimeout = null;
                     if (resolved) return;
                     const { data: sData } = await supabase.auth.getSession();
                     if (sData?.session) {
@@ -378,9 +396,11 @@ export class SupabaseAuthAdapter implements IAuthAdapter {
                       });
                     }
                   }, 500);
+                  (fallbackTimeout as unknown as { unref?: () => void })?.unref?.();
                 }
               }
             }, 600);
+            (checkInterval as unknown as { unref?: () => void })?.unref?.();
           });
         }
 

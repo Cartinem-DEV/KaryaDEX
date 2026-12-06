@@ -12,6 +12,7 @@ export type LockinModuleType = {
   addBlockedPackages(packages: string[]): Promise<void>;
   removeBlockedPackages(packages: string[]): Promise<void>;
   getBlockedPackages(): Promise<string[]>;
+  updateBlockedPackages?(packages: string[]): Promise<void>;
 
   // YouTube
   parseYoutubeUrl(url: string): Promise<YoutubeParseResult>;
@@ -27,6 +28,12 @@ export type LockinModuleType = {
   requestUsageStatsPermission(): Promise<boolean>;
   requestNotificationPermission(): Promise<boolean>;
   hasAllPermissions(): Promise<boolean>;
+  getPermissionDetails?(): Promise<{
+    overlay: boolean;
+    usageStats: boolean;
+    notifications: boolean;
+    exactAlarm: boolean;
+  }>;
 
   // Phase 3: Scheduling
   scheduleSchedules(schedules: NativeSchedule[]): Promise<void>;
@@ -64,6 +71,7 @@ export const fallbackLockinModule: LockinModuleType = {
   addBlockedPackages: async (_packages: string[]) => {},
   removeBlockedPackages: async (_packages: string[]) => {},
   getBlockedPackages: async () => [],
+  updateBlockedPackages: async (_packages: string[]) => {},
 
   parseYoutubeUrl: async (_url: string): Promise<YoutubeParseResult> => ({
     isValid: false,
@@ -80,6 +88,12 @@ export const fallbackLockinModule: LockinModuleType = {
   requestUsageStatsPermission: async () => false,
   requestNotificationPermission: async () => false,
   hasAllPermissions: async () => false,
+  getPermissionDetails: async () => ({
+    overlay: false,
+    usageStats: false,
+    notifications: false,
+    exactAlarm: false,
+  }),
 
   scheduleSchedules: async (_schedules: NativeSchedule[]) => {},
   cancelSchedule: async (_scheduleId: string) => {},

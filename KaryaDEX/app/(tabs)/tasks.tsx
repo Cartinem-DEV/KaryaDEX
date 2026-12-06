@@ -11,9 +11,9 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, Pressable,
-  TextInput, Platform, Modal,
+  TextInput, Platform, Modal, KeyboardAvoidingView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand, typography, spacing, radii, status } from '@/constants/theme';
@@ -54,6 +54,7 @@ export default function TasksScreen() {
   const [filter, setFilter] = useState<TaskCategory | 'all'>('all');
   const [showModal, setShowModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const insets = useSafeAreaInsets();
 
   const deleteTask = (taskId: string) => {
     classTaskLinkService.deleteTask(taskId);
@@ -165,7 +166,7 @@ export default function TasksScreen() {
       {/* ─── Task List ───────────────────────────── */}
       <ScrollView
         style={styles.content}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[styles.contentContainer, { paddingBottom: 108 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {pendingTasks.length === 0 && completedTasks.length === 0 ? (
@@ -494,9 +495,12 @@ function TaskModal({
     }
   };
 
+  const insets = useSafeAreaInsets();
+
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={[
           styles.modalOverlay,
           Platform.OS === 'web' &&
@@ -517,6 +521,7 @@ function TaskModal({
                 ? 'rgba(255, 255, 255, 0.16)'
                 : 'rgba(255, 255, 255, 0.92)',
               position: 'relative',
+              paddingBottom: Platform.OS === 'web' ? spacing.xl : Math.max(insets.bottom, spacing.xl),
             },
             Platform.OS === 'web' &&
               ({
@@ -552,7 +557,7 @@ function TaskModal({
             ]}
           />
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={[styles.modalTitle, { color: colors.text }]}>
               {taskToEdit ? 'Edit Task' : 'Add Task'}
             </Text>
@@ -838,7 +843,7 @@ function TaskModal({
             </View>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

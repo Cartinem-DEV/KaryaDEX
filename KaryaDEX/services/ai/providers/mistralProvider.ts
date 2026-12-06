@@ -77,6 +77,7 @@ export class MistralProvider implements AIProvider {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), options?.timeoutMs ?? 20000);
+    (timeoutId as unknown as { unref?: () => void })?.unref?.();
 
     try {
       const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
@@ -150,6 +151,7 @@ export class MistralProvider implements AIProvider {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), options?.timeoutMs ?? 25000);
+    (timeoutId as unknown as { unref?: () => void })?.unref?.();
 
     try {
       const response = await fetch('https://api.mistral.ai/v1/chat/completions', {

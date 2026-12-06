@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Platform, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand, spacing, typography, radii } from '@/constants/theme';
 import { lockinStorage } from '../../services/lockin/lockinStorage';
+import { LockinModule } from '@/modules/expo-module-lockin/src';
 import type { LockinEmergencyPass } from '@/types/lockin';
 
 interface EmergencyPassModalProps {
@@ -15,6 +17,7 @@ interface EmergencyPassModalProps {
 
 export function EmergencyPassModal({ visible, userId, onClose, onUsePass }: EmergencyPassModalProps) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [passData, setPassData] = useState<LockinEmergencyPass | null>(null);
   const [isUsingPass, setIsUsingPass] = useState(false);
 
@@ -36,6 +39,18 @@ export function EmergencyPassModal({ visible, userId, onClose, onUsePass }: Emer
     try {
       const success = await lockinStorage.useEmergencyPass(userId);
       if (success) {
+        try {
+          const graceMinutes = passData.passDurationMinutes || 5;
+          const nativeModuleAny = LockinModule as any;
+          if (typeof nativeModuleAny?.startEmergencyPassGracePeriod === 'function') {
+            const blockedPkgs = await LockinModule.getBlockedPackages();
+            for (const pkg of blockedPkgs || []) {
+              await nativeModuleAny.startEmergencyPassGracePeriod(pkg, graceMinutes);
+            }
+          }
+        } catch {
+          // Ignore when native module unavailable
+        }
         loadPassData();
         onUsePass?.();
         onClose();
@@ -58,9 +73,18 @@ export function EmergencyPassModal({ visible, userId, onClose, onUsePass }: Emer
   const canUsePass = passData && passData.usedThisWeek < passData.weeklyAllowance;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={[styles.container, { backgroundColor: colors.surface }]}>
+        <View
+          style={[
+            styles.container,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: Platform.OS === 'web' ? 24 : Math.max(insets.bottom, 20),
+            },
+          ]}
+        >
+          <ScrollView showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Emergency Break Pass</Text>
             <TouchableOpacity onPress={onClose}>
@@ -165,6 +189,7 @@ export function EmergencyPassModal({ visible, userId, onClose, onUsePass }: Emer
               <Text style={[styles.infoText, { color: colors.textSecondary }]}>Weekly allowance resets every Monday</Text>
             </View>
           </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>

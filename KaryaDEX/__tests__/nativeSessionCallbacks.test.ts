@@ -26,6 +26,10 @@ describe('Native Session Callbacks', () => {
     LockinTimerService.resetInstance();
   });
 
+  afterEach(() => {
+    LockinTimerService.resetInstance();
+  });
+
   it('registers listener for onSessionComplete when timer service is instantiated', () => {
     LockinTimerService.getInstance();
     expect(LockinModule.addListener).toHaveBeenCalledWith('onSessionComplete', expect.any(Function));

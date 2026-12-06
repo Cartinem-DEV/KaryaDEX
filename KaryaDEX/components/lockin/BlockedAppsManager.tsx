@@ -17,7 +17,11 @@ import {
   FlatList,
   Switch,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand, spacing, typography, radii } from '@/constants/theme';
@@ -36,6 +40,13 @@ interface BlockedAppsManagerProps {
 }
 
 const EMPTY_BLOCKED_APPS: LockinBlockedApp[] = [];
+const FALLBACK_DISTACTION_APPS = [
+  { packageName: 'com.instagram.android', appName: 'Instagram' },
+  { packageName: 'com.google.android.youtube', appName: 'YouTube' },
+  { packageName: 'com.twitter.android', appName: 'X (Twitter)' },
+  { packageName: 'com.reddit.frontpage', appName: 'Reddit' },
+  { packageName: 'com.discord', appName: 'Discord' },
+];
 
 export function BlockedAppsManager({
   visible,
@@ -47,10 +58,12 @@ export function BlockedAppsManager({
   onAddApp,
 }: BlockedAppsManagerProps) {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [newAppPackage, setNewAppPackage] = useState('');
   const [newAppName, setNewAppName] = useState('');
+  const [installedApps, setInstalledApps] = useState<{ packageName: string; appName: string }[]>(FALLBACK_DISTACTION_APPS);
 
   // Filter blocked apps by search query
   const searchResults = useMemo(() => {
@@ -65,10 +78,78 @@ export function BlockedAppsManager({
     );
   }, [filter, blockedApps]);
 
+  // Load device installed apps for 1-tap selection on Android
+  useEffect(() => {
+    let active = true;
+    if (!visible) return;
+    const loadInstalled = async () => {
+      try {
+        if (typeof LockinModule?.getInstalledApps === 'function') {
+          const apps = await LockinModule.getInstalledApps();
+          if (active && Array.isArray(apps) && apps.length > 0) {
+            setInstalledApps(apps);
+            return;
+          }
+        }
+      } catch {
+        // Fallback silently
+      }
+      if (active) setInstalledApps(FALLBACK_DISTACTION_APPS);
+    };
+    loadInstalled();
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
+  const quickPickApps = useMemo(() => {
+    const existingSet = new Set(blockedApps.map((a) => a.packageName));
+    const lower = filter.toLowerCase();
+    return installedApps
+      .filter((app) => !existingSet.has(app.packageName))
+      .filter(
+        (app) =>
+          !lower ||
+          app.appName.toLowerCase().includes(lower) ||
+          app.packageName.toLowerCase().includes(lower)
+      )
+      .slice(0, 12);
+  }, [installedApps, blockedApps, filter]);
+
+  const handleQuickAdd = async (app: { packageName: string; appName: string }) => {
+    setIsAdding(true);
+    try {
+      if (onAddApp) {
+        onAddApp(app.packageName, app.appName);
+      } else {
+        await lockinStorage.createBlockedApp({
+          userId,
+          packageName: app.packageName,
+          appName: app.appName,
+          isBlocked: true,
+        });
+      }
+    } catch (error) {
+      console.warn('[BlockedAppsManager] Quick add failed:', error);
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
   // Sync apps to native module when list changes
   useEffect(() => {
+    const packageNames = blockedApps.filter((a) => a.isBlocked).map((app) => app.packageName);
+    if (typeof LockinModule?.updateBlockedPackages === 'function') {
+      try {
+        const res = LockinModule.updateBlockedPackages(packageNames);
+        if (res && typeof (res as any).catch === 'function') {
+          (res as any).catch(() => {});
+        }
+      } catch {
+        // Ignore
+      }
+    }
     if (typeof LockinModule?.addBlockedPackages === 'function') {
-      const packageNames = blockedApps.filter((a) => a.isBlocked).map((app) => app.packageName);
       try {
         const res = LockinModule.addBlockedPackages(packageNames);
         if (res && typeof (res as any).catch === 'function') {
@@ -151,8 +232,19 @@ export function BlockedAppsManager({
 
   return (
     <Modal visible={visible} onRequestClose={onClose} transparent animationType="slide">
-      <View style={styles.modalOverlay}>
-        <View style={[styles.modal, { backgroundColor: colors.surface }]}>
+      <KeyboardAvoidingView
+        style={styles.modalOverlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <View
+          style={[
+            styles.modal,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: Platform.OS === 'web' ? spacing.lg : Math.max(insets.bottom, spacing.lg),
+            },
+          ]}
+        >
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <Ionicons name="apps-outline" size={20} color={colors.textSecondary} />
@@ -197,6 +289,38 @@ export function BlockedAppsManager({
               </View>
             }
           />
+
+          {/* 1-Tap Device App Quick-Add Strip */}
+          {quickPickApps.length > 0 && (
+            <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.sm }}>
+              <Text style={[{ fontSize: 11, fontWeight: '700', marginBottom: 6, color: colors.textSecondary }]}>
+                QUICK ADD FROM {Platform.OS === 'android' ? 'INSTALLED APPS' : 'POPULAR APPS'}
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {quickPickApps.map((app) => (
+                  <Pressable
+                    key={app.packageName}
+                    onPress={() => handleQuickAdd(app)}
+                    disabled={isAdding}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: radii.full,
+                      backgroundColor: colors.surfaceSecondary,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <Ionicons name="add-circle-outline" size={14} color={brand.violet} />
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.text }}>{app.appName}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          )}
 
           {/* Add New App Form */}
           <View style={[styles.addSection, { borderTopColor: colors.border }]}>
@@ -244,7 +368,7 @@ export function BlockedAppsManager({
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

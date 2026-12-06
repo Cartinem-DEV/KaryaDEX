@@ -45,6 +45,7 @@ export const Text = 'Text';
 export const Pressable = 'Pressable';
 export const Image = 'Image';
 export const ScrollView = 'ScrollView';
+export const KeyboardAvoidingView = 'KeyboardAvoidingView';
 export const SafeAreaView = 'SafeAreaView';
 export const Modal = 'Modal';
 export const TextInput = 'TextInput';
@@ -106,6 +107,7 @@ export default {
   Pressable,
   Image,
   ScrollView,
+  KeyboardAvoidingView,
   SafeAreaView,
   Modal,
   TextInput,

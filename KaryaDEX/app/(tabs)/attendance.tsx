@@ -13,7 +13,7 @@ import {
   View, Text, ScrollView, StyleSheet, Pressable,
   Modal, Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand, typography, spacing, radii, status as statusColors } from '@/constants/theme';
@@ -28,6 +28,7 @@ import type { SubjectAttendance } from '@/types';
 
 export default function AttendanceScreen() {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const {
     getSubjectAttendance, getOverallAttendance,
@@ -52,7 +53,7 @@ export default function AttendanceScreen() {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 108 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {/* ─── Header ─────────────────────────────── */}

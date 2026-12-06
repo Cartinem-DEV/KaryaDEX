@@ -90,6 +90,7 @@ export class GeminiProvider implements AIProvider {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), options?.timeoutMs ?? 30000);
+    (timeoutId as unknown as { unref?: () => void })?.unref?.();
 
     try {
       const response = await fetch(url, {
@@ -254,6 +255,7 @@ export class GeminiProvider implements AIProvider {
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), options?.timeoutMs ?? 45000);
+    (timeoutId as unknown as { unref?: () => void })?.unref?.();
 
     try {
       const response = await fetch(url, {

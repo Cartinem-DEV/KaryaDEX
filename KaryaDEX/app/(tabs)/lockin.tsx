@@ -6,11 +6,12 @@
  * and FocusGuidanceModal with Liquid Glass design.
  */
 
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useEffect, useState, useCallback } from 'react';
+import { View, Text, ScrollView, StyleSheet, Pressable, Platform, AppState } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { LockinModule } from 'expo-module-lockin';
 import { useTheme } from '@/constants/ThemeContext';
 import { typography, radii, spacing, brand } from '@/constants/theme';
 import { AmbientBackground } from '@/components/ui';
@@ -31,6 +32,46 @@ import { lockinPlaygroundBridge } from '@/lib/lockin/lockinPlaygroundBridge';
 
 export default function LockInScreen() {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [androidPerms, setAndroidPerms] = useState<{
+    overlay: boolean;
+    usageStats: boolean;
+    notifications: boolean;
+    exactAlarm: boolean;
+  } | null>(null);
+
+  const refreshAndroidPermissions = useCallback(async () => {
+    if (Platform.OS !== 'android') return;
+    try {
+      if (typeof LockinModule?.getPermissionDetails === 'function') {
+        const details = await LockinModule.getPermissionDetails();
+        if (details) {
+          setAndroidPerms(details);
+          return;
+        }
+      }
+      const hasAll = await LockinModule?.hasAllPermissions?.();
+      setAndroidPerms({
+        overlay: Boolean(hasAll),
+        usageStats: Boolean(hasAll),
+        notifications: Boolean(hasAll),
+        exactAlarm: true,
+      });
+    } catch {
+      // Safe fallback
+    }
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    refreshAndroidPermissions();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        refreshAndroidPermissions();
+      }
+    });
+    return () => sub.remove();
+  }, [refreshAndroidPermissions]);
 
   const loadActiveSession = useLockInStore((s) => s.loadActiveSession);
   const loadSessions = useLockInStore((s) => s.loadSessions);
@@ -159,7 +200,7 @@ export default function LockInScreen() {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 108 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
@@ -205,6 +246,77 @@ export default function LockInScreen() {
             </Pressable>
           </View>
         </View>
+
+        {/* Android Native Enforcement Permissions Banner */}
+        {Platform.OS === 'android' &&
+          androidPerms &&
+          (!androidPerms.usageStats || !androidPerms.overlay || !androidPerms.notifications) && (
+            <View
+              style={[
+                styles.section,
+                {
+                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.10)' : 'rgba(245, 158, 11, 0.08)',
+                  borderColor: 'rgba(245, 158, 11, 0.35)',
+                  borderWidth: 1,
+                  borderRadius: radii.xl,
+                  padding: spacing.md,
+                  gap: 10,
+                },
+              ]}
+              testID="android-lockin-permissions-banner"
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="shield-half-outline" size={20} color="#F59E0B" />
+                <Text style={{ fontSize: typography.sizes.sm, fontWeight: '700', color: isDark ? '#FDE68A' : colors.text, flex: 1 }}>
+                  Android Focus Shield Setup Required
+                </Text>
+              </View>
+              <Text style={{ fontSize: typography.sizes.xs, color: colors.textSecondary, lineHeight: 17 }}>
+                Grant special Android permissions so LockIn can detect distracting apps in the foreground and display the blocking shield.
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {!androidPerms.usageStats && (
+                  <Pressable
+                    onPress={() => LockinModule.requestUsageStatsPermission?.()}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: radii.full,
+                      backgroundColor: '#F59E0B',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#05070B' }}>Grant Usage Access</Text>
+                  </Pressable>
+                )}
+                {!androidPerms.overlay && (
+                  <Pressable
+                    onPress={() => LockinModule.requestOverlayPermission?.()}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: radii.full,
+                      backgroundColor: '#7C3AED',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>Allow Display Over Apps</Text>
+                  </Pressable>
+                )}
+                {!androidPerms.notifications && (
+                  <Pressable
+                    onPress={() => LockinModule.requestNotificationPermission?.()}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: radii.full,
+                      backgroundColor: '#00E5FF',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#05070B' }}>Allow Timer Notifications</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          )}
 
         {/* Timer Hero Component */}
         <View style={styles.section}>

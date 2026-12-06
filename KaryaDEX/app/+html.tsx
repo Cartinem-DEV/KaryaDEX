@@ -54,6 +54,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
           }
           html, body, #root {
             height: 100%;
+            height: 100dvh;
             margin: 0;
             padding: 0;
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

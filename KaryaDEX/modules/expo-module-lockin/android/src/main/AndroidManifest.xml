@@ -4,24 +4,36 @@
   <!-- Required permissions -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
   <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
-  <uses-permission android:name="android.permission.BIND_DEVICE_ADMIN" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-  <!-- Internet permission (auto-added but explicit) -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <uses-permission android:name="android.permission.INTERNET" />
 
-  <!-- Expo module auto-export -->
+  <!-- Allow querying installed launcher apps cleanly on Android 11+ (API 30+) -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
+
   <application>
-    <!-- Lockin Service -->
+    <!-- Lockin Countdown Foreground Service -->
     <service
       android:name="com.karyadex.lockin.LockinService"
-      android:foregroundServiceType="data"
+      android:foregroundServiceType="dataSync"
       android:exported="false" />
 
-    <!-- Boot receiver -->
+    <!-- Foreground App & Quota Blocking Service -->
+    <service
+      android:name="com.karyadex.lockin.BlockingService"
+      android:foregroundServiceType="dataSync"
+      android:exported="false" />
+
+    <!-- Boot and notification action receiver -->
     <receiver
       android:name="com.karyadex.lockin.LockinReceiver"
       android:enabled="true"
@@ -40,25 +52,12 @@
     <!-- Reality Check Overlay Activity -->
     <activity
       android:name="com.karyadex.lockin.RealityCheckActivity"
-      android:theme="@style/Theme.AppCompat.Light.NoActionBar"
+      android:theme="@style/Theme.AppCompat.NoActionBar"
+      android:windowSoftInputMode="adjustResize"
       android:exported="false"
       android:excludeFromRecents="true"
       android:taskAffinity=""
       android:launchMode="singleTask" />
-
-    <!-- WorkManager for Quota Monitoring -->
-    <provider
-      android:name="androidx.work.impl.WorkManagerInitializer"
-      android:authorities="${applicationId}.workmanager-init"
-      android:exported="false"
-      android:multiprocess="true" />
-
-    <!-- Emergency Pass Reset Worker is registered via WorkManager, no manifest entry needed -->
   </application>
-
-  <!-- Expo module definition -->
-  <meta-data
-    android:name="expo.modules.react.NativeModuleLockinModule"
-    android:value="com.karyadex.lockin.LockinModule" />
 
 </manifest>

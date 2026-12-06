@@ -23,7 +23,9 @@ import {
   Alert,
   Platform,
   Image,
+  KeyboardAvoidingView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -1174,12 +1176,18 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
   };
 
   const isBanku = selectedPersona === 'banku';
+  const insets = useSafeAreaInsets();
+  const topBarPaddingTop = Platform.OS === 'web' ? 16 : Math.max(insets.top, 16) + 8;
+  const inputBarPaddingBottom = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 12);
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <View style={styles.container}>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
         {/* Top Header */}
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, { paddingTop: topBarPaddingTop }]}>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close AI Assistant">
             <Ionicons name="close" size={24} color="#94A3B8" />
           </TouchableOpacity>
@@ -1628,7 +1636,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
         </ChatScrollView>
 
         {/* Input Bar */}
-        <View style={styles.inputBar}>
+        <View style={[styles.inputBar, { paddingBottom: inputBarPaddingBottom }]}>
           <TouchableOpacity
             style={styles.attachBtn}
             onPress={() => setShowAttachmentMenu(true)}
@@ -1855,7 +1863,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
             </View>
           </TouchableOpacity>
         </Modal>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

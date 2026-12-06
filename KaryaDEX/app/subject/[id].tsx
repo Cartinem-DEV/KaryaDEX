@@ -16,7 +16,7 @@ import React, { useState } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, Pressable, Platform, Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@/constants/ThemeContext';
@@ -60,6 +60,7 @@ const TABS: { key: SubjectTabKey; label: string }[] = [
 export default function SubjectHubScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<SubjectTabKey>('overview');
   const [isArchiving, setIsArchiving] = useState(false);
@@ -136,7 +137,7 @@ export default function SubjectHubScreen() {
       <AmbientBackground />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 24) + 64 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* ─── Back + Header ─────────────────────── */}

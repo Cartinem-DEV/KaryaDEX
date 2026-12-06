@@ -59,7 +59,7 @@ export function StudyHeader({
         {countdownDays !== null && examName && (
           <View style={[styles.countdownBadge, { backgroundColor: 'rgba(245, 158, 11, 0.12)', borderColor: 'rgba(245, 158, 11, 0.28)' }]}>
             <Feather name="clock" size={12} color="#F59E0B" />
-            <Text style={styles.countdownText}>
+            <Text style={styles.countdownText} numberOfLines={1} ellipsizeMode="tail">
               {countdownDays === 0 ? 'Exam Today!' : `${examName}: in ${countdownDays}d`}
             </Text>
           </View>
@@ -178,8 +178,11 @@ const styles = StyleSheet.create({
   },
   topRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    rowGap: spacing.xs,
+    columnGap: spacing.sm,
     paddingHorizontal: spacing.base,
     marginBottom: spacing.sm,
   },
@@ -187,6 +190,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    flexShrink: 1,
   },
   iconCapsule: {
     width: 36,
@@ -213,11 +217,14 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: radii.full,
     borderWidth: 1,
+    flexShrink: 1,
+    maxWidth: '100%',
   },
   countdownText: {
     fontSize: typography.sizes.xs,
     color: '#F59E0B',
     fontWeight: '700',
+    flexShrink: 1,
   },
   filterSection: {
     marginBottom: spacing.xs,

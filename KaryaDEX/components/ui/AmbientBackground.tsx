@@ -13,6 +13,7 @@
 
 import React from 'react';
 import { View, StyleSheet, Platform, type ViewStyle } from 'react-native';
+import Svg, { Defs, RadialGradient, Stop, Ellipse } from 'react-native-svg';
 import { useTheme } from '@/constants/ThemeContext';
 
 interface AmbientBackgroundProps {
@@ -35,30 +36,60 @@ export const AmbientBackground = React.memo(function AmbientBackground({ style, 
       ]}
     >
       {/* 1. Warm Golden/Amber Ambient Glow (Left / Lower-Left) */}
-      <View
-        style={[
-          styles.ambientOrb,
-          styles.amberOrb,
-          {
-            backgroundColor: isDark
-              ? 'rgba(245, 158, 11, 0.22)'
-              : 'rgba(245, 158, 11, 0.08)',
-          },
-        ]}
-      />
+      {Platform.OS === 'web' ? (
+        <View
+          style={[
+            styles.ambientOrb,
+            styles.amberOrb,
+            {
+              backgroundColor: isDark
+                ? 'rgba(245, 158, 11, 0.22)'
+                : 'rgba(245, 158, 11, 0.08)',
+            },
+          ]}
+        />
+      ) : (
+        <View style={[styles.ambientOrb, styles.amberOrb]}>
+          <Svg width="100%" height="100%" viewBox="0 0 320 480">
+            <Defs>
+              <RadialGradient id="ambientAmberGrad" cx="50%" cy="50%" r="50%">
+                <Stop offset="0%" stopColor="#F59E0B" stopOpacity={isDark ? 0.28 : 0.14} />
+                <Stop offset="48%" stopColor="#F59E0B" stopOpacity={isDark ? 0.11 : 0.05} />
+                <Stop offset="100%" stopColor="#F59E0B" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Ellipse cx="160" cy="240" rx="160" ry="240" fill="url(#ambientAmberGrad)" />
+          </Svg>
+        </View>
+      )}
 
       {/* 2. Electric Cyan/Blue Ambient Glow (Right / Lower-Right) */}
-      <View
-        style={[
-          styles.ambientOrb,
-          styles.cyanOrb,
-          {
-            backgroundColor: isDark
-              ? 'rgba(0, 225, 255, 0.22)'
-              : 'rgba(0, 225, 255, 0.08)',
-          },
-        ]}
-      />
+      {Platform.OS === 'web' ? (
+        <View
+          style={[
+            styles.ambientOrb,
+            styles.cyanOrb,
+            {
+              backgroundColor: isDark
+                ? 'rgba(0, 225, 255, 0.22)'
+                : 'rgba(0, 225, 255, 0.08)',
+            },
+          ]}
+        />
+      ) : (
+        <View style={[styles.ambientOrb, styles.cyanOrb]}>
+          <Svg width="100%" height="100%" viewBox="0 0 340 500">
+            <Defs>
+              <RadialGradient id="ambientCyanGrad" cx="50%" cy="50%" r="50%">
+                <Stop offset="0%" stopColor="#00E1FF" stopOpacity={isDark ? 0.26 : 0.14} />
+                <Stop offset="48%" stopColor="#00E1FF" stopOpacity={isDark ? 0.10 : 0.05} />
+                <Stop offset="100%" stopColor="#00E1FF" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Ellipse cx="170" cy="250" rx="170" ry="250" fill="url(#ambientCyanGrad)" />
+          </Svg>
+        </View>
+      )}
 
       {/* 3. Atmospheric Upper Orbital Arc */}
       <View
@@ -73,16 +104,30 @@ export const AmbientBackground = React.memo(function AmbientBackground({ style, 
       />
 
       {/* 4. Floor Specular Reflection */}
-      <View
-        style={[
-          styles.floorReflection,
-          {
-            backgroundColor: isDark
-              ? 'rgba(0, 225, 255, 0.08)'
-              : 'rgba(0, 225, 255, 0.04)',
-          },
-        ]}
-      />
+      {Platform.OS === 'web' ? (
+        <View
+          style={[
+            styles.floorReflection,
+            {
+              backgroundColor: isDark
+                ? 'rgba(0, 225, 255, 0.08)'
+                : 'rgba(0, 225, 255, 0.04)',
+            },
+          ]}
+        />
+      ) : (
+        <View style={styles.floorReflection}>
+          <Svg width="100%" height="100%" viewBox="0 0 320 64">
+            <Defs>
+              <RadialGradient id="ambientFloorGrad" cx="50%" cy="50%" r="50%">
+                <Stop offset="0%" stopColor="#00E1FF" stopOpacity={isDark ? 0.14 : 0.08} />
+                <Stop offset="100%" stopColor="#00E1FF" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Ellipse cx="160" cy="32" rx="160" ry="32" fill="url(#ambientFloorGrad)" />
+          </Svg>
+        </View>
+      )}
     </View>
   );
 });

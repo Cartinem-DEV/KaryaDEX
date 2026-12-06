@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Switch, FlatList, ScrollView, TextInput, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Switch, FlatList, ScrollView, TextInput, Platform, KeyboardAvoidingView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand, spacing, typography, radii } from '@/constants/theme';
 import { lockinStorage } from '../../services/lockin/lockinStorage';
+import { LockinScheduleService } from '../../services/lockin/lockinScheduleService';
 import type { LockinSchedule, LockinStrictMode } from '@/types/lockin';
 
 interface FocusPlannerModalProps {
@@ -30,6 +32,7 @@ const STRICT_MODES = [
 
 export function FocusPlannerModal({ visible, userId, onClose }: FocusPlannerModalProps) {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const [schedules, setSchedules] = useState<LockinSchedule[]>([]);
   const [isEditing, setIsEditing] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -69,6 +72,7 @@ export function FocusPlannerModal({ visible, userId, onClose }: FocusPlannerModa
       await lockinStorage.createSchedule(payload);
     }
 
+    await LockinScheduleService.getInstance().syncNativeSchedules(userId);
     resetForm();
     loadSchedules();
   };
@@ -87,6 +91,8 @@ export function FocusPlannerModal({ visible, userId, onClose }: FocusPlannerModa
 
   const handleDelete = async (id: string) => {
     await lockinStorage.deleteSchedule(id);
+    await LockinScheduleService.getInstance().cancelSchedule(id);
+    await LockinScheduleService.getInstance().syncNativeSchedules(userId);
     loadSchedules();
   };
 
@@ -110,15 +116,28 @@ export function FocusPlannerModal({ visible, userId, onClose }: FocusPlannerModa
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.overlay}>
-        <View style={[styles.container, { backgroundColor: colors.surface }]}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <View
+          style={[
+            styles.container,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: Platform.OS === 'web' ? 24 : Math.max(insets.bottom, 20),
+            },
+          ]}
+        >
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Focus Planner</Text>
             <TouchableOpacity onPress={onClose}>
               <Ionicons name="close" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           <Text style={[styles.description, { color: colors.textSecondary }]}>
             Create recurring study blocks that automatically activate focus mode.
@@ -242,11 +261,8 @@ export function FocusPlannerModal({ visible, userId, onClose }: FocusPlannerModa
           {schedules.length > 0 && (
             <View style={styles.listSection}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Saved Schedules</Text>
-              <FlatList
-                data={schedules}
-                keyExtractor={item => item.id}
-                renderItem={({ item }) => (
-                  <TouchableOpacity style={[styles.scheduleCard, { backgroundColor: colors.surfaceSecondary }]} onPress={() => handleEdit(item)}>
+              {schedules.map(item => (
+                  <TouchableOpacity key={item.id} style={[styles.scheduleCard, { backgroundColor: colors.surfaceSecondary }]} onPress={() => handleEdit(item)}>
                     <View style={styles.scheduleCardHeader}>
                       <Text style={[styles.scheduleName, { color: colors.text }]}>{item.name}</Text>
                       <View style={styles.scheduleActions}>
@@ -272,12 +288,12 @@ export function FocusPlannerModal({ visible, userId, onClose }: FocusPlannerModa
                       </View>
                     </View>
                   </TouchableOpacity>
-                )}
-              />
+                ))}
             </View>
           )}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

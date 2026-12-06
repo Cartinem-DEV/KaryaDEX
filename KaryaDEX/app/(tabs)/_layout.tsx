@@ -12,7 +12,9 @@
 
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Platform, View, Text, StyleSheet, Pressable, Alert } from 'react-native';
+import { Platform, View, Text, StyleSheet, Pressable, Alert, useWindowDimensions } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
 import { Feather } from '@expo/vector-icons';
 import { usePlaygroundStore } from '@/store/usePlaygroundStore';
 import { useLockInStore } from '@/hooks/useLockInStore';
@@ -36,6 +38,11 @@ export { TAB_NAMES };
 
 function LiquidGlassTabBar({ state, descriptors, navigation, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isCompactPhone = width < 400;
+  const bottomOffset = Platform.OS === 'web' ? 16 : Math.max(insets.bottom, 10) + 6;
+  const horizontalInset = isCompactPhone ? 8 : 16;
 
   // Authoritative full-screen game immersion state
   const activeGame = usePlaygroundStore((s) => s.activeGame);
@@ -60,7 +67,9 @@ function LiquidGlassTabBar({ state, descriptors, navigation, emitter, navigateTo
       style={[
         styles.outerContainer,
         {
-          bottom: Platform.OS === 'ios' ? 24 : 16,
+          bottom: bottomOffset,
+          left: horizontalInset,
+          right: horizontalInset,
         },
       ]}
       pointerEvents="box-none"
@@ -69,7 +78,12 @@ function LiquidGlassTabBar({ state, descriptors, navigation, emitter, navigateTo
         style={[
           styles.glassBar,
           {
-            backgroundColor: colors.tabBar,
+            backgroundColor:
+              Platform.OS === 'web'
+                ? colors.tabBar
+                : isDark
+                ? 'rgba(11, 15, 25, 0.78)'
+                : 'rgba(248, 250, 252, 0.84)',
             borderColor: colors.tabBarBorder,
             ...(Platform.OS === 'web'
               ? ({
@@ -87,6 +101,16 @@ function LiquidGlassTabBar({ state, descriptors, navigation, emitter, navigateTo
           },
         ]}
       >
+        {Platform.OS !== 'web' && (
+          <BlurView
+            pointerEvents="none"
+            intensity={isDark ? 42 : 55}
+            tint={isDark ? 'dark' : 'light'}
+            experimentalBlurMethod="dimezisBlurView"
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+
         {/* Top Specular Rim Light */}
         <View
           pointerEvents="none"
@@ -225,16 +249,18 @@ function LiquidGlassTabBar({ state, descriptors, navigation, emitter, navigateTo
                     />
                     <NavIcon
                       name={tabName}
-                      size={18}
+                      size={isCompactPhone ? 16 : 18}
                       color={colors.tabBarActiveText}
                       focused={true}
                     />
                     <Text
                       style={[
                         styles.activeLabel,
+                        isCompactPhone && styles.compactLabel,
                         { color: colors.tabBarActiveText },
                       ]}
                       numberOfLines={1}
+                      maxFontSizeMultiplier={1.12}
                     >
                       {label}
                     </Text>
@@ -244,16 +270,18 @@ function LiquidGlassTabBar({ state, descriptors, navigation, emitter, navigateTo
                   <View style={styles.inactiveTabContent}>
                     <NavIcon
                       name={tabName}
-                      size={18}
+                      size={isCompactPhone ? 16 : 18}
                       color={colors.tabBarInactiveText}
                       focused={false}
                     />
                     <Text
                       style={[
                         styles.inactiveLabel,
+                        isCompactPhone && styles.compactLabel,
                         { color: colors.tabBarInactiveText },
                       ]}
                       numberOfLines={1}
+                      maxFontSizeMultiplier={1.12}
                     >
                       {label}
                     </Text>
@@ -403,6 +431,10 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.bold,
     letterSpacing: 0,
     lineHeight: 10.5,
+  },
+  compactLabel: {
+    fontSize: 7.75,
+    lineHeight: 9.5,
   },
   inactiveTabContent: {
     alignItems: 'center',

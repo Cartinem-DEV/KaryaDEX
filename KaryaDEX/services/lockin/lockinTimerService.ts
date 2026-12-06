@@ -75,9 +75,15 @@ export class LockinTimerService {
   private setupNativeListeners(): void {
     if (this.nativeModule && this.nativeModule.addListener) {
       try {
-        this.nativeModule.addListener('onSessionComplete', async (sessionId: string) => {
-          console.log('[LockinTimerService] Native onSessionComplete fired for:', sessionId);
-          if (this.state.sessionId === sessionId || !this.state.sessionId) {
+        this.nativeModule.addListener('onSessionComplete', async (payload: string | { sessionId?: string }) => {
+          const completedSessionId =
+            typeof payload === 'string' ? payload : payload?.sessionId || '';
+          console.log('[LockinTimerService] Native onSessionComplete fired for:', completedSessionId);
+          if (
+            !this.state.sessionId ||
+            !completedSessionId ||
+            this.state.sessionId === completedSessionId
+          ) {
             await this.completeSession(100);
           }
         });
@@ -641,6 +647,7 @@ export class LockinTimerService {
     this.timerInterval = setInterval(() => {
       this.tick();
     }, TIMER_TICK_INTERVAL);
+    (this.timerInterval as unknown as { unref?: () => void })?.unref?.();
   }
 
   /**

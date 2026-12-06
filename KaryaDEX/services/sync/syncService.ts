@@ -86,6 +86,7 @@ export class SyncService {
     if (SyncService.instance) {
       if (SyncService.instance.syncTimeout) {
         clearTimeout(SyncService.instance.syncTimeout);
+        SyncService.instance.syncTimeout = null;
       }
       SyncService.instance.listeners = [];
       SyncService.instance.isSyncing = false;
@@ -184,8 +185,10 @@ export class SyncService {
       clearTimeout(this.syncTimeout);
     }
     this.syncTimeout = setTimeout(() => {
+      this.syncTimeout = null;
       this.sync().catch(err => console.warn('[SyncService] Background sync failed:', err));
     }, delayMs);
+    (this.syncTimeout as unknown as { unref?: () => void })?.unref?.();
   }
 
   private async updatePendingCount(userId: string): Promise<number> {
@@ -204,6 +207,11 @@ export class SyncService {
    * Performs full bidirectional sync: PUSH local mutations, then PULL remote updates.
    */
   public async sync(): Promise<SyncResult> {
+    if (this.syncTimeout) {
+      clearTimeout(this.syncTimeout);
+      this.syncTimeout = null;
+    }
+
     const user = AuthService.getInstance().getCurrentUser();
     const result: SyncResult = {
       success: true,

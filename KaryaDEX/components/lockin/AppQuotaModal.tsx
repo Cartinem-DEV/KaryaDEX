@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Switch, FlatList, TextInput, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Switch, FlatList, TextInput, Platform, KeyboardAvoidingView, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand, spacing, typography, radii } from '@/constants/theme';
 import { lockinStorage } from '../../services/lockin/lockinStorage';
+import { LockinModule } from '@/modules/expo-module-lockin/src';
 import type { LockinAppQuota } from '@/types/lockin';
 
 interface AppQuotaModalProps {
@@ -25,6 +27,7 @@ const DEFAULT_AVAILABLE_APPS = [
 
 export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [quotas, setQuotas] = useState<LockinAppQuota[]>([]);
   const [isEditing, setIsEditing] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -41,10 +44,29 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
     loadAvailableApps();
   }, [visible, userId]);
 
+  const syncNativeQuotas = async (list: LockinAppQuota[]) => {
+    try {
+      if (typeof LockinModule?.updateQuotas === 'function') {
+        await LockinModule.updateQuotas(
+          list.map(q => ({
+            packageName: q.packageName,
+            dailyLimitMinutes: q.dailyLimitMinutes,
+            usedMinutesToday: q.usedMinutesToday,
+            isActive: q.isActive,
+          }))
+        );
+      }
+    } catch {
+      // Ignore native sync error on web/fallback
+    }
+  };
+
   const loadQuotas = async () => {
     try {
       const data = await lockinStorage.getQuotas(userId);
-      setQuotas(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setQuotas(list);
+      await syncNativeQuotas(list);
     } catch {
       setQuotas([]);
     }
@@ -52,7 +74,6 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
 
   const loadAvailableApps = async () => {
     try {
-      const { LockinModule } = require('@/modules/expo-module-lockin/src');
       if (typeof LockinModule?.getInstalledApps === 'function') {
         const apps = await LockinModule.getInstalledApps();
         if (Array.isArray(apps) && apps.length > 0) {
@@ -73,13 +94,13 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
       userId,
       packageName: formData.packageName,
       appName: formData.appName,
-      dailyLimitMinutes: formData.dailyLimitMinutes,
+      dailyLimitMinutes: formData.dailyLimitMinutes > 0 ? formData.dailyLimitMinutes : 15,
       isActive: formData.isActive,
     };
 
     if (isEditing) {
       await lockinStorage.updateQuota(isEditing, {
-        dailyLimitMinutes: formData.dailyLimitMinutes,
+        dailyLimitMinutes: payload.dailyLimitMinutes,
         isActive: formData.isActive,
       });
     } else {
@@ -87,7 +108,7 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
     }
 
     resetForm();
-    loadQuotas();
+    await loadQuotas();
   };
 
   const handleEdit = (quota: LockinAppQuota) => {
@@ -102,7 +123,7 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
 
   const handleDelete = async (id: string) => {
     await lockinStorage.deleteQuota(id);
-    loadQuotas();
+    await loadQuotas();
   };
 
   const resetForm = () => {
@@ -126,15 +147,28 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
   );
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.overlay}>
-        <View style={[styles.container, { backgroundColor: colors.surface }]}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <View
+          style={[
+            styles.container,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: Platform.OS === 'web' ? 24 : Math.max(insets.bottom, 20),
+            },
+          ]}
+        >
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>App Usage Quotas</Text>
             <TouchableOpacity onPress={onClose}>
               <Ionicons name="close" size={24} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           <Text style={[styles.description, { color: colors.textSecondary }]}>
             Set daily time limits for distracting apps. Limits reset at midnight.
@@ -180,6 +214,10 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
                   style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.text, textAlign: 'center' }]}
                   value={String(formData.dailyLimitMinutes)}
                   onChangeText={text => {
+                    if (text.trim() === '') {
+                      setFormData(prev => ({ ...prev, dailyLimitMinutes: 0 }));
+                      return;
+                    }
                     const val = parseInt(text, 10);
                     if (!isNaN(val) && val >= 0 && val <= 480) {
                       setFormData(prev => ({ ...prev, dailyLimitMinutes: val }));
@@ -233,11 +271,8 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
           {quotas.length > 0 && (
             <View style={styles.listSection}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Configured Quotas</Text>
-              <FlatList
-                data={quotas}
-                keyExtractor={item => item.id}
-                renderItem={({ item }) => (
-                  <TouchableOpacity style={[styles.quotaCard, { backgroundColor: colors.surfaceSecondary }]} onPress={() => handleEdit(item)}>
+              {quotas.map(item => (
+                  <TouchableOpacity key={item.id} style={[styles.quotaCard, { backgroundColor: colors.surfaceSecondary }]} onPress={() => handleEdit(item)}>
                     <View style={styles.quotaCardHeader}>
                       <Text style={[styles.quotaAppName, { color: colors.text }]}>{item.appName}</Text>
                       <View style={styles.quotaActions}>
@@ -276,12 +311,12 @@ export function AppQuotaModal({ visible, userId, onClose }: AppQuotaModalProps) 
                       </View>
                     </View>
                   </TouchableOpacity>
-                )}
-              />
+                ))}
             </View>
           )}
+          </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

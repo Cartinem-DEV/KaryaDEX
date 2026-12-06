@@ -4,10 +4,10 @@
     <item>
         <shape
             android:shape="ring"
-            android:innerRadius="100dp"
+            android:innerRadius="84dp"
             android:thickness="8dp"
             android:useLevel="false">
-            <solid android:color="#E8E8E8" />
+            <solid android:color="#1E293B" />
         </shape>
     </item>
     <!-- Progress ring -->
@@ -17,14 +17,14 @@
             android:toDegrees="270">
             <shape
                 android:shape="ring"
-                android:innerRadius="100dp"
+                android:innerRadius="84dp"
                 android:thickness="8dp"
                 android:useLevel="true">
                 <gradient
                     android:type="sweep"
-                    android:startColor="#7C3AED"
-                    android:endColor="#A855F7"
-                    android:centerColor="#9333EA" />
+                    android:startColor="#00E5FF"
+                    android:centerColor="#7C3AED"
+                    android:endColor="#F59E0B" />
             </shape>
         </rotate>
     </item>

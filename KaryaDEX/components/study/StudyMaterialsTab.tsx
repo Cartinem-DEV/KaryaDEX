@@ -6,7 +6,8 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useTheme } from '@/constants/ThemeContext';
@@ -14,6 +15,11 @@ import { typography, radii, spacing } from '@/constants/theme';
 import type { Resource, ResourceType } from '@/types/academic';
 import type { Subject } from '@/types';
 import { resourceRepository } from '@/database/repositories/resourceRepository';
+import { SyllabusExtractionFeature } from '@/services/ai/features/syllabusExtraction';
+import { ConversationalChatFeature } from '@/services/ai/features/conversationalChat';
+import type { AIProposal, SyllabusProposalPayload } from '@/services/ai/core/aiTypes';
+import { readFileAsset, extractMagicBytesFromBase64 } from '@/lib/fileUtils';
+import { useAppStore } from '@/store/useAppStore';
 
 interface StudyMaterialsTabProps {
   subjects: Subject[];
@@ -72,11 +78,19 @@ export function StudyMaterialsTab({
   onNavigateToTutorWithDoc,
   onRefreshData,
 }: StudyMaterialsTabProps) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [filterType, setFilterType] = useState<'all' | 'pdf' | 'notes' | 'slides' | 'link'>('all');
   const [materials, setMaterials] = useState<MockResourceItem[]>(DEFAULT_MATERIALS);
   const [analyzingDocId, setAnalyzingDocId] = useState<string | null>(null);
-  const [analysisResult, setAnalysisResult] = useState<{ id: string; summary: string } | null>(null);
+  const [applyingDocId, setApplyingDocId] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<{
+    id: string;
+    summary: string;
+    proposal?: AIProposal<SyllabusProposalPayload>;
+    applied?: boolean;
+    isError?: boolean;
+  } | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
 
   useEffect(() => {
@@ -164,16 +178,87 @@ export function StudyMaterialsTab({
   const handleBankuAnalyze = async (doc: MockResourceItem) => {
     setAnalyzingDocId(doc.id);
     setAnalysisResult(null);
+    const userId = useAppStore.getState().user?.id || 'guest';
+    const subject = subjects.find(s => s.id === doc.subjectId);
+    const subjectName = subject ? subject.name : 'Curriculum';
+
     try {
-      await new Promise(r => setTimeout(r, 800));
-      const subject = subjects.find(s => s.id === doc.subjectId);
-      const subjectName = subject ? subject.name : 'Curriculum';
+      const stored = await resourceRepository.getResourceById(doc.id).catch(() => null);
+
+      if (stored?.uri) {
+        const parsed = await readFileAsset({
+          uri: stored.uri,
+          mimeType: stored.mimeType || (doc.type === 'pdf' ? 'application/pdf' : 'image/jpeg'),
+        });
+        const magicBytes = extractMagicBytesFromBase64(parsed.base64);
+        const extracted = await SyllabusExtractionFeature.extractSyllabusProposal({
+          userId,
+          fileBase64: parsed.base64,
+          fileMimeType: parsed.mimeType || stored.mimeType || 'application/pdf',
+          fileName: stored.title || doc.title,
+          fileSizeBytes: stored.fileSize || 0,
+          magicBytes,
+          targetSubjectId: stored.subjectId || doc.subjectId,
+        });
+
+        setAnalysisResult({
+          id: doc.id,
+          summary:
+            extracted.proposal?.description ||
+            `Banku extracted ${extracted.data.units.length} unit(s) for ${subjectName} via ${extracted.model}.`,
+          proposal: extracted.proposal,
+          applied: false,
+          isError: false,
+        });
+      } else {
+        const response = await ConversationalChatFeature.chatWithBanku({
+          userId,
+          userMessage: `Provide a concise, high-yield study summary, key formulas/concepts, and exam focus areas for "${doc.title}" under ${subjectName}.`,
+        });
+
+        setAnalysisResult({
+          id: doc.id,
+          summary: response.data.reply,
+          isError: false,
+        });
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to reach Banku AI gateway. Verify network or sign in.';
       setAnalysisResult({
         id: doc.id,
-        summary: `Banku Intelligence: Parsed "${doc.title}". Extracted core definitions, procedural derivations, and linked to ${subjectName} syllabus topics. Indexed for Socratic Tutor.`,
+        summary: msg,
+        isError: true,
       });
     } finally {
       setAnalyzingDocId(null);
+    }
+  };
+
+  const handleApplyProposal = async (docId: string, subjectId: string, proposal: AIProposal<SyllabusProposalPayload>) => {
+    setApplyingDocId(docId);
+    try {
+      const { savedUnitsCount, savedTopicsCount } = await SyllabusExtractionFeature.applyApprovedProposal(
+        proposal,
+        subjectId
+      );
+      await onRefreshData();
+      setAnalysisResult(prev =>
+        prev && prev.id === docId
+          ? {
+              ...prev,
+              applied: true,
+              summary: `${prev.summary} Saved ${savedUnitsCount} unit(s) and ${savedTopicsCount} topic(s) to syllabus.`,
+            }
+          : prev
+      );
+    } catch (err: any) {
+      setAnalysisResult(prev =>
+        prev && prev.id === docId
+          ? { ...prev, isError: true, summary: err?.message || 'Failed saving topics to syllabus.' }
+          : prev
+      );
+    } finally {
+      setApplyingDocId(null);
     }
   };
 
@@ -299,9 +384,41 @@ export function StudyMaterialsTab({
 
                 {/* Analysis Result Banner */}
                 {hasAnalysis && (
-                  <View style={[styles.analysisBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.3)' }]}>
-                    <Feather name="check-circle" size={13} color="#10B981" />
-                    <Text style={styles.analysisText}>{analysisResult.summary}</Text>
+                  <View
+                    style={[
+                      styles.analysisBox,
+                      analysisResult.isError
+                        ? { backgroundColor: 'rgba(239, 68, 68, 0.12)', borderColor: 'rgba(239, 68, 68, 0.35)' }
+                        : { backgroundColor: 'rgba(16, 185, 129, 0.12)', borderColor: 'rgba(16, 185, 129, 0.3)' },
+                    ]}
+                  >
+                    <Feather
+                      name={analysisResult.isError ? 'alert-triangle' : 'check-circle'}
+                      size={13}
+                      color={analysisResult.isError ? '#EF4444' : '#10B981'}
+                    />
+                    <View style={{ flex: 1, gap: 8 }}>
+                      <Text style={[styles.analysisText, analysisResult.isError && { color: '#FCA5A5' }]}>
+                        {analysisResult.summary}
+                      </Text>
+                      {analysisResult.proposal && !analysisResult.applied && (
+                        <Pressable
+                          onPress={() => handleApplyProposal(doc.id, doc.subjectId, analysisResult.proposal!)}
+                          disabled={applyingDocId === doc.id}
+                          style={{
+                            alignSelf: 'flex-start',
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderRadius: radii.md,
+                            backgroundColor: '#10B981',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#05070B' }}>
+                            {applyingDocId === doc.id ? 'Saving...' : 'Save Extracted Topics to Syllabus'}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
                   </View>
                 )}
 
@@ -339,7 +456,7 @@ export function StudyMaterialsTab({
       )}
 
       {/* Spacing for floating bottom bar */}
-      <View style={{ height: 100 }} />
+      <View style={{ height: 100 + insets.bottom }} />
     </ScrollView>
   );
 }

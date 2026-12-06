@@ -115,6 +115,9 @@ export function getSupabaseClient(): SupabaseClient {
  * Reset client instance for isolated test scenarios
  */
 export function resetSupabaseClientForTesting(customClient?: SupabaseClient): void {
+  if (clientInstance && clientInstance !== customClient) {
+    (clientInstance as unknown as { auth?: { stopAutoRefresh?: () => void } }).auth?.stopAutoRefresh?.();
+  }
   clientInstance = customClient || null;
   inMemoryStorage.clear();
 }

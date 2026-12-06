@@ -14,7 +14,7 @@ import {
   View, Text, ScrollView, StyleSheet, Platform,
   RefreshControl, Pressable,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/constants/ThemeContext';
 import { brand, typography, spacing, radii, status } from '@/constants/theme';
@@ -44,6 +44,7 @@ import type { TimelineEvent, AttentionItem } from '@/types';
 
 export default function TodayScreen() {
   const { colors, isDark, toggle } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const {
     user, subjects, classSessions, attendanceData,
@@ -119,7 +120,7 @@ export default function TodayScreen() {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 108 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00E5FF" />
